@@ -1,0 +1,18 @@
+# Large datasets - do not commit
+CHiME1/
+DNS-Challenge/
+data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.eggs/
+
+# macOS
+.DS_Store
+
+# Duplicate/archive files
+presentation_overleaf.zip

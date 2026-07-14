@@ -1,0 +1,8 @@
+dset:
+  train: ../data/egs/finetune/tr
+  valid: ../data/egs/finetune/cv
+  test: ../data/egs/finetune/tt
+  noisy_json:
+  noisy_dir:
+  matching: sort
+pesq: 0  # skip PESQ to save evaluation time

@@ -1,0 +1,468 @@
+\documentclass[aspectratio=169]{beamer}
+
+\usetheme{metropolis}
+
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\usepackage{xcolor}
+
+% ── UPF Colour Palette ────────────────────────────────────────────────────────
+\definecolor{upfRed}{HTML}{C8102E}
+\definecolor{upfCharcoal}{HTML}{2D2D2D}
+\definecolor{upfLight}{HTML}{F0F0F0}
+
+% ── Metropolis colour overrides ───────────────────────────────────────────────
+\setbeamercolor{normal text}{fg=upfCharcoal, bg=white}
+\setbeamercolor{frametitle}{bg=upfRed, fg=white}
+\setbeamercolor{progress bar}{fg=upfRed, bg=upfRed!30}
+\setbeamercolor{title separator}{fg=upfRed}
+\setbeamercolor{alerted text}{fg=upfRed}
+\setbeamercolor{block title alerted}{bg=upfRed, fg=white}
+\setbeamercolor{block body alerted}{bg=upfRed!10}
+
+\metroset{progressbar=frametitle, block=fill, titleformat=regular}
+
+\graphicspath{{./}}
+
+% ── Metadata (used only in custom title frame) ────────────────────────────────
+\title{Deep Learning-Based Speech Denoising with Data Augmentation and Fine-Tuning Strategies}
+\date{June 2026}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+% ══════════════════════════════════════════════════════════════════════════════
+
+% ── Slide 1: Title ────────────────────────────────────────────────────────────
+\begin{frame}[plain,noframenumbering]
+  \vspace{0.6cm}
+  \begin{columns}[c]
+    \begin{column}{0.70\textwidth}
+      {\Large\bfseries\color{upfCharcoal}
+        Deep Learning-Based Speech Denoising\\[4pt]
+        with Data Augmentation\\[2pt]
+        and Fine-Tuning Strategies\par}
+      \vspace{0.25cm}
+      {\color{upfRed} Treball de Fi de Grau}
+      \vspace{0.4cm}
+
+      \rule{\linewidth}{0.4pt}
+
+      \vspace{0.3cm}
+      {\small
+        \textbf{Evgeni Slavyanov Stavrev}\\[2pt]
+        Supervisor: Adithi Shankar Sivasankar\\[4pt]
+        Grau en Enginyeria en Sistemes Audiovisuals\\
+        Universitat Pompeu Fabra -- Escola d'Enginyeria\\[4pt]
+        June 2026
+      }
+    \end{column}
+    \begin{column}{0.26\textwidth}
+      \raggedleft
+      \includegraphics[width=0.95\linewidth]{logo_upf.png}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 2: Outline ──────────────────────────────────────────────────────────
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Motivation \& Problem Statement}
+% ══════════════════════════════════════════════════════════════════════════════
+
+% ── Slide 3: Motivation ───────────────────────────────────────────────────────
+\begin{frame}{Why Speech Denoising Matters}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Applications:}
+      \begin{itemize}
+        \item Video conferencing \& remote work
+        \item Hearing aids \& assistive technology
+        \item Voice assistants and ASR systems
+        \item Broadcast and media production
+      \end{itemize}
+      \vspace{0.25cm}
+      \textbf{Additive noise model:}
+      \[
+        y(t) = x(t) + n(t)
+      \]
+      \vspace{-0.3cm}
+      Goal: recover $\hat{x}(t) \approx x(t)$
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Why is it hard?}
+      \begin{itemize}
+        \item Speech and noise \textbf{overlap} in time and frequency
+        \item Noise is \textbf{non-stationary} -- traffic, appliances, voices change over time
+        \item Classical methods (spectral subtraction, Wiener filtering) rely on stationarity assumptions that break in practice
+        \item Any suppression of noise risks suppressing speech
+      \end{itemize}
+      \vspace{0.2cm}
+      \textbf{Core trade-off:} noise suppression vs.\ speech preservation.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Background}
+% ══════════════════════════════════════════════════════════════════════════════
+
+% ── Slide 4: Demucs ───────────────────────────────────────────────────────────
+\begin{frame}{The Demucs dns48 Model}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \vspace{-0.1cm}
+      \includegraphics[width=\linewidth]{denoiser/img/demucs.png}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \textbf{Waveform-domain architecture:}
+      \begin{itemize}
+        \item Operates directly on \textbf{raw audio} -- no STFT
+        \item Causal encoder-decoder with \textbf{skip connections}
+        \item \textbf{Unidirectional LSTM} at the bottleneck
+        \item \texttt{dns48}: $H{=}48$ channels, $L{=}5$ layers, stride 4
+        \item Causal $\Rightarrow$ real-time capable
+      \end{itemize}
+      \vspace{0.3cm}
+      \textbf{Why start from pretrained?}
+      \begin{itemize}
+        \item \texttt{dns48} pretrained on DNS-Challenge data
+        \item Training from scratch needs massive data \& compute
+        \item Fine-tuning adapts general knowledge to a specific noise scenario efficiently
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Methodology}
+% ══════════════════════════════════════════════════════════════════════════════
+
+% ── Slide 5: Dataset ──────────────────────────────────────────────────────────
+\begin{frame}{Dataset Design}
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Sources:}
+      \begin{itemize}
+        \item \textbf{Clean speech:} LibriSpeech\\
+              200 utterances, 16\,kHz, multi-speaker
+        \item \textbf{Noise:} CHiME environmental\\
+              Domestic: TV, appliances, ambient
+      \end{itemize}
+      \vspace{0.2cm}
+      \textbf{SNR-controlled mixing:}\\[3pt]
+      Noise scaled so that $\mathrm{SNR}(y) = \mathrm{SNR}_\text{target}$\\[4pt]
+      $200 \times 4\ \text{levels} = \mathbf{800}\ \text{file pairs}$
+      \vspace{0.2cm}
+
+      \textbf{Utterance-level split (80/10/10):}\\[3pt]
+      All 4 SNR versions of any utterance always go to the \emph{same} split.\\[3pt]
+      \alert{$\Rightarrow$ No data leakage.}\\[2pt]
+      Train: 640 pairs \textbar{} Val: 80 \textbar{} Test: 80
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Four SNR levels:}
+      \vspace{0.1cm}
+      \begin{center}
+        \begin{tabular}{cl}
+          \toprule
+          SNR & Condition \\
+          \midrule
+          $-5$\,dB & Noise $3\times$ stronger than speech \\
+          $0$\,dB  & Equal power \\
+          $5$\,dB  & Speech dominant \\
+          $10$\,dB & Speech clearly dominant \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+      \vspace{0.2cm}
+      \textbf{Why fixed SNR levels?}
+      \begin{itemize}
+        \item Reproducible and systematic
+        \item Allows per-difficulty breakdown
+        \item Easier to compare with literature
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 6: Pipeline ─────────────────────────────────────────────────────────
+\begin{frame}{Experimental Pipeline}
+  \vspace{-0.2cm}
+  \begin{center}
+    \begin{tikzpicture}[
+      box/.style={draw=upfCharcoal, rounded corners=4pt,
+                  minimum width=2.1cm, minimum height=0.85cm,
+                  align=center, fill=upfLight, font=\small\bfseries,
+                  text=upfCharcoal, line width=0.7pt},
+      evalbox/.style={draw=upfRed, rounded corners=4pt,
+                      minimum width=2.4cm, minimum height=0.85cm,
+                      align=center, fill=upfRed!12, font=\small\bfseries,
+                      text=upfRed, line width=0.7pt},
+      arr/.style={-{Stealth[length=5pt]}, thick, color=upfCharcoal},
+      src/.style={align=center, font=\footnotesize, text=upfCharcoal}
+    ]
+      \node[src]    (src)   {LibriSpeech\\+\\CHiME};
+      \node[box,   right=0.7cm of src]  (mix)   {SNR\\Mixing};
+      \node[box,   right=0.7cm of mix]  (split) {Utterance\\Split};
+      \node[box,   right=0.7cm of split](ft)    {Fine-tuning\\(Modal GPU)};
+      \node[evalbox, above right=0.55cm and 0.65cm of ft] (p1)
+            {Phase 1\\{\footnotesize SNR improvement}};
+      \node[evalbox, below right=0.55cm and 0.65cm of ft] (p2)
+            {Phase 2\\{\footnotesize DNSMOS (DNS-V5)}};
+
+      \draw[arr] (src)   -- (mix);
+      \draw[arr] (mix)   -- (split);
+      \draw[arr] (split) -- (ft);
+      \draw[arr] (ft.east) -- ++(0.45,0) |- (p1.west);
+      \draw[arr] (ft.east) -- ++(0.45,0) |- (p2.west);
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.35cm}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \textbf{Phase 1 -- In-domain}\\[2pt]
+      {\small Synthetic test set, clean reference available\\
+      Metric: $\Delta\mathrm{SNR} = \mathrm{SNR}_\text{enhanced} - \mathrm{SNR}_\text{noisy}$}
+    \end{column}
+    \begin{column}{0.50\textwidth}
+      \textbf{Phase 2 -- Out-of-domain}\\[2pt]
+      {\small 641 real DNS-Challenge V5 recordings\\
+      No clean reference $\Rightarrow$ DNSMOS (SIG, BAK, OVRL)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 7: Fine-tuning setup ────────────────────────────────────────────────
+\begin{frame}{Fine-tuning Setup}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \vspace{0.15cm}
+      \begin{center}
+        \small
+        \begin{tabular}{ll}
+          \toprule
+          Hyperparameter      & Value \\
+          \midrule
+          Optimiser           & Adam \\
+          Learning rate       & $1 \times 10^{-4}$ \\
+          $\beta_2$           & $0.999$ \\
+          Loss function       & L1 \\
+          Batch size          & 16 \\
+          Segment length      & 4\,s \\
+          GPU                 & NVIDIA A10G (24\,GB) \\
+          Platform            & Modal (cloud) \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \textbf{Training history:}
+      \begin{itemize}
+        \item \textbf{Best checkpoint: epoch 4}\\
+              validation loss = 0.02028
+        \item By epoch 50: train loss = 0.00844\\
+              val loss rose to 0.02167
+        \item \alert{Clear overfitting} on the small dataset
+      \end{itemize}
+      \vspace{0.35cm}
+      \textbf{Key design choices:}
+      \begin{itemize}
+        \item Best-validation checkpoint used for all evaluation -- not the final epoch
+        \item L1 loss preferred over MSE: less sensitive to large sample deviations, produces perceptually cleaner outputs
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Results \& Conclusions}
+% ══════════════════════════════════════════════════════════════════════════════
+
+% ── Slide 8: Pretrained baseline ──────────────────────────────────────────────
+\begin{frame}{Phase 1 -- Pretrained Baseline on Synthetic Test Set}
+  \begin{columns}[T]
+    \begin{column}{0.50\textwidth}
+      \vspace{0.2cm}
+      \begin{center}
+        \begin{tabular}{lccc}
+          \toprule
+          Input SNR & Mean $\Delta$SNR & Median & Std \\
+                    & (dB) & (dB) & (dB) \\
+          \midrule
+          $-5$\,dB  & 5.56 & 5.25 & 3.96 \\
+          $0$\,dB   & 7.67 & 7.88 & 4.20 \\
+          $5$\,dB   & 8.60 & 8.96 & 3.57 \\
+          $10$\,dB  & 7.89 & 7.88 & 4.01 \\
+          \midrule
+          \textbf{Overall} & \textbf{7.43} & -- & -- \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Key takeaways:}
+      \begin{itemize}
+        \item Positive $\Delta$SNR at \textbf{every} level -- genuine noise suppression with no CHiME-specific training
+        \item \alert{7.43\,dB} mean improvement overall
+        \item Hardest condition: $-5$\,dB (noise power $>$ speech power, highest variance)
+        \item Strong baseline for the fine-tuning comparison
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 9: Fine-tuned comparison ───────────────────────────────────────────
+\begin{frame}{Phase 1 -- Fine-tuned vs.\ Pretrained}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \vspace{-0.1cm}
+      \includegraphics[width=\linewidth]{results/figures/bar_snri_by_level.png}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \vspace{0.1cm}
+      \begin{center}
+        \small
+        \begin{tabular}{lccr}
+          \toprule
+          SNR & Pre & FT & $\Delta$ \\
+              & (dB) & (dB) & (dB) \\
+          \midrule
+          $-5$  & 5.56 & 8.20 & \textcolor{upfRed}{\bfseries +2.64} \\
+          $0$   & 7.67 & 8.89 & +1.22 \\
+          $5$   & 8.60 & 9.11 & +0.51 \\
+          $10$  & 7.89 & 8.72 & +0.83 \\
+          \midrule
+          All   & 7.43 & 8.73 & \textcolor{upfRed}{\bfseries +1.30} \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+      \vspace{0.3cm}
+      Fine-tuning is \alert{most effective} where noise is most severe:
+      \begin{itemize}\small
+        \item $-5$\,dB: \textbf{+2.64\,dB} mean
+        \item Gain decreases as SNR increases
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 10: Out-of-domain ───────────────────────────────────────────────────
+\begin{frame}{Phase 2 -- Out-of-Domain Evaluation (DNS-Challenge V5)}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \vspace{-0.1cm}
+      \includegraphics[width=\linewidth]{results/figures/dns_dnsmos_comparison.png}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \vspace{0.15cm}
+      \small
+      \begin{center}
+        \begin{tabular}{lccc}
+          \toprule
+          Metric & Noisy & Pre & FT \\
+          \midrule
+          SIG   & 2.577 & 2.406 & \textcolor{upfRed}{\bfseries 2.035} \\
+          BAK   & 2.554 & 3.884 & 3.918 \\
+          OVRL  & 1.885 & 2.090 & \textcolor{upfRed}{\bfseries 1.805} \\
+          P808  & 2.697 & 2.585 & \textcolor{upfRed}{\bfseries 2.413} \\
+          \bottomrule
+        \end{tabular}
+      \end{center}
+      \vspace{0.25cm}
+      \begin{itemize}
+        \item Fine-tuned \alert{SIG $<$ noisy input} -- speech is being distorted
+        \item Fine-tuned \alert{OVRL $<$ noisy} -- perceptually worse than doing nothing
+        \item Only BAK improves marginally (+0.034)
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ── Slide 11: Discussion ──────────────────────────────────────────────────────
+\begin{frame}{Discussion: The Specialisation-Generalisation Trade-off}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{\textcolor{upfRed}{In-domain win} -- CHiME noise:}
+      \begin{itemize}
+        \item +1.30\,dB SNRi overall; \textbf{+2.64\,dB} at $-5$\,dB
+        \item Learned CHiME spectral and temporal patterns precisely
+        \item More consistent outputs at low SNR
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Out-of-domain cost -- DNS-V5:}
+      \begin{itemize}
+        \item SIG drops below the unprocessed noisy input
+        \item On unseen noise, the model suppresses speech it cannot classify
+        \item \textbf{Catastrophic forgetting:} general capability traded for specialisation
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.4cm}
+  \begin{alertblock}{Key insight}
+    Narrow fine-tuning on one noise type improves specialisation while weakening generalisation.
+    This is the expected, empirically measured consequence -- not a failure.
+    The two-phase evaluation makes this trade-off visible and quantifiable.
+  \end{alertblock}
+\end{frame}
+
+% ── Slide 12: Conclusions ─────────────────────────────────────────────────────
+\begin{frame}{Conclusions}
+  \begin{enumerate}
+    \setlength\itemsep{0.28cm}
+    \item \textbf{Pretrained dns48 generalises effectively:}
+          7.43\,dB mean SNRi on CHiME-style noise with zero adaptation.
+
+    \item \textbf{Fine-tuning improves in-domain performance:}
+          +1.30\,dB overall; \alert{+2.64\,dB at $-5$\,dB} where noise is most severe.
+
+    \item \textbf{In-domain gain comes at a generalisation cost:}
+          DNS-Challenge OVRL and P808-MOS fall below the unprocessed noisy input.
+
+    \item \textbf{Two-phase evaluation is essential:}
+          In-domain results alone give an overly optimistic picture.
+
+    \item \textbf{Controlled synthetic datasets have real limits:}
+          Good synthetic metrics do not predict real-world perceptual quality.
+  \end{enumerate}
+\end{frame}
+
+% ── Slide 13: Future work + Thank you ────────────────────────────────────────
+\begin{frame}{Future Work}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Reduce generalisation cost:}
+      \begin{itemize}
+        \item Expand noise corpus -- add DNS-Challenge training noise and other environmental sound libraries
+        \item Regularisation: weight decay, LR warm-up/decay, early stopping
+        \item More speakers and SNR levels in training
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Broaden evaluation:}
+      \begin{itemize}
+        \item Add PESQ and STOI on synthetic set
+        \item Small-scale subjective listening test
+        \item Cross-architecture comparison:\\DCCRN, MetricGAN, transformers
+      \end{itemize}
+    \end{column}
+  \end{columns}
+
+  \vspace{1.0cm}
+  \begin{center}
+    {\Large\textbf{Thank you}}\\[0.4cm]
+    {\normalsize Questions?}
+  \end{center}
+\end{frame}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\end{document}
+% ══════════════════════════════════════════════════════════════════════════════
